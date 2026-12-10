@@ -1,0 +1,12 @@
+# 运行时日志
+logs/
+*.log
+
+# js 目录下的页面副本（已过期，页面以根目录同名 html 为准）
+js/index.html
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
