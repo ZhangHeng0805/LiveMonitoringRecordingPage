@@ -601,9 +601,24 @@ function openAddRoomForm() {
                     </div>
                     <div class="setx-field">
                       <div class="setx-label"><span>直播间 Cookie</span></div>
+                      <div class="setx-cookie-line">
+                        <select id="cookieFileSelect" class="setx-input">
+                          <option value="">选择已保存的 Cookie 文件…</option>
+                        </select>
+                        <button type="button" class="setx-btn" id="cookieFileReload" title="重新扫描 cookie 目录">
+                          <i class="fa fa-refresh"></i>
+                        </button>
+                      </div>
+                      <label class="setx-guest">
+                        <input type="checkbox" id="cookieGuest">
+                        <span>
+                          <b>不使用账号 Cookie（游客）</b>
+                          <em>不读登录态、不占用账号，整场按游客请求</em>
+                        </span>
+                      </label>
                       <textarea id="cookieValue" class="setx-textarea" rows="3"
                                 placeholder="留空沿用全局 Cookie，或填 file:cookie/DouYin.cookie"></textarea>
-                      <p class="setx-help">需要登录态的高画质/粉丝弹幕时再填；支持 <code>file:</code> 文件引用。</p>
+                      <p class="setx-help">需要登录态的高画质/粉丝弹幕时再填；可从上面选已保存的 Cookie 文件，勾选「仅游客」后这段不生效。</p>
                     </div>
                   </div>
                 </details>
@@ -648,6 +663,12 @@ function openAddRoomForm() {
                         if (delayRaw !== "" && (isNaN(delayIntervalSec) || delayIntervalSec < 10)) {
                             return showError("刷新频率必须是大于等于 10 的整数");
                         }
+                        const cookieGuestChecked = !!(document.getElementById("cookieGuest") || {}).checked;
+                        const cookieValueInput = (document.getElementById("cookieValue").value || "").trim();
+                        // 选错平台的 Cookie 文件直接拦下，避免抖音房间带着 B 站登录态跑
+                        if (!cookieGuestChecked && cookieFilePlatformMismatch(cookieValueInput, platformSelect)) {
+                            return showError("选中的 Cookie 文件属于其它平台，请选择 " + (platformName[platformSelect] || platformSelect) + " 的 Cookie 文件");
+                        }
                         errorElement.classList.add("hidden");
 
                         submitting = true;
@@ -681,7 +702,9 @@ function openAddRoomForm() {
                                     openSubtitle: document.getElementById("openSubtitle").checked,
                                     isLoop: document.getElementById("isLoop").checked,
                                     recordQuality: document.getElementById("recordQuality").value,
-                                    cookie: document.getElementById("cookieValue").value.trim() || null,
+                                    cookie: cookieGuestChecked
+                                        ? "guest"
+                                        : (cookieValueInput || null),
                                     xiZhiUrl: document.getElementById("xiZhiUrl").value.trim() || null,
                                 },
                             }).then((msg) => {
@@ -711,6 +734,39 @@ function openAddRoomForm() {
             option.textContent = text;
             platformSelectDom.appendChild(option);
         });
+
+        // Cookie 文件选择 + 「仅游客」开关
+        const addCookieSelect = document.getElementById("cookieFileSelect");
+        const addCookieTextarea = document.getElementById("cookieValue");
+        const addCookieGuest = document.getElementById("cookieGuest");
+        const addCookieReload = document.getElementById("cookieFileReload");
+
+        function syncAddCookieMode() {
+            const guest = !!(addCookieGuest && addCookieGuest.checked);
+            if (addCookieTextarea) {
+                addCookieTextarea.disabled = guest;
+                addCookieTextarea.classList.toggle("is-disabled", guest);
+                if (guest) addCookieTextarea.value = "";
+            }
+            if (addCookieSelect) addCookieSelect.disabled = guest;
+        }
+
+        function reloadAddCookieFiles() {
+            loadCookieFileOptions(platformSelectDom ? platformSelectDom.value : "", addCookieSelect,
+                addCookieTextarea ? addCookieTextarea.value : "", addCookieTextarea);
+        }
+
+        if (addCookieGuest) addCookieGuest.addEventListener("change", syncAddCookieMode);
+        if (addCookieSelect) {
+            addCookieSelect.addEventListener("change", function () {
+                if (!this.value || !addCookieTextarea) return;
+                addCookieTextarea.value = this.value;
+            });
+        }
+        if (addCookieReload) addCookieReload.addEventListener("click", reloadAddCookieFiles);
+        platformSelectDom.addEventListener("change", reloadAddCookieFiles);
+        syncAddCookieMode();
+        reloadAddCookieFiles();
 
         const roomIDDom = document.getElementById("roomID");
         const parseBtn = document.getElementById("roomIDParseBtn");
@@ -779,6 +835,8 @@ function openAddRoomForm() {
         function setPlatformByValue(value) {
             if (platformSelectDom && value && platformName[value]) {
                 platformSelectDom.value = value;
+                // 代码里改 value 不会触发 change，这里补一次 Cookie 文件列表刷新
+                reloadAddCookieFiles();
             }
         }
 
@@ -976,12 +1034,27 @@ function openRoomSettingForm(roomKey, room) {
                 <div class="setx-field">
                   <div class="setx-label">
                     <span>直播间 Cookie</span>
-                    <span class="setx-chip ${hasCookie ? "on" : ""}" id="cookieChip">${hasCookie ? "已配置" : "未配置"}</span>
+                    <span class="setx-chip ${hasCookie ? "on" : (setting.guestOnly ? "guest" : "")}" id="cookieChip">${hasCookie ? "已配置" : (setting.guestOnly ? "仅游客" : "未配置")}</span>
                     <button type="button" class="setx-clear" data-clear="cookieValue">清除</button>
                   </div>
+                  <div class="setx-cookie-line">
+                    <select id="cookieFileSelect" class="setx-input">
+                      <option value="">选择已保存的 Cookie 文件…</option>
+                    </select>
+                    <button type="button" class="setx-btn" id="cookieFileReload" title="重新扫描 cookie 目录">
+                      <i class="fa fa-refresh"></i>
+                    </button>
+                  </div>
+                  <label class="setx-guest">
+                    <input type="checkbox" id="cookieGuest" ${setting.guestOnly ? "checked" : ""}>
+                    <span>
+                      <b>不使用账号 Cookie（游客）</b>
+                      <em>不读登录态、不占用账号，整场按游客请求</em>
+                    </span>
+                  </label>
                   <textarea id="cookieValue" class="setx-textarea" rows="4"
                             placeholder="${hasCookie ? `已配置 Cookie [${escapeHtml(setting.cookie)}]，如需替换请直接粘贴新内容` : "粘贴 Cookie 内容，或填写 file:cookie/DouYin.cookie 引用本地文件"}"></textarea>
-                  <p class="setx-help">留空表示沿用全局 <code>Cookie.${escapeHtml(room.platform || "")}</code>，其未配置时自动用登录脚本保存的 <code>cookie/&lt;平台&gt;.cookie</code>（多个直播间共用一份，无需每个房间重复粘）；也支持 <code>file:cookie/DouYin-XXX.cookie</code> 文件引用。</p>
+                  <p class="setx-help">留空表示沿用全局 <code>Cookie.${escapeHtml(room.platform || "")}</code>，其未配置时自动用登录脚本保存的 <code>cookie/&lt;平台&gt;.cookie</code>；选上面的文件会填成 <code>file:cookie/…</code>；勾选「仅游客」后这段不再生效。</p>
                 </div>
               </section>
 
@@ -1010,8 +1083,17 @@ function openRoomSettingForm(roomKey, room) {
                         errorElement.classList.add("hidden");
 
                         const cookieValueInput = document.getElementById("cookieValue").value.trim();
+                        const cookieGuestInput = document.getElementById("cookieGuest");
+                        const guestOnly = !!(cookieGuestInput && cookieGuestInput.checked);
                         const xiZhiUrlInput = document.getElementById("xiZhiUrl").value.trim();
                         const saveToFile = document.getElementById("saveToFile").checked;
+
+                        // 选错平台的 Cookie 文件不写回去，否则这个房间会拿别的平台登录态发请求
+                        if (!guestOnly && cookieFilePlatformMismatch(cookieValueInput, room.platform)) {
+                            errorElement.textContent = "选中的 Cookie 文件属于其它平台，请选择 " + (platformName[room.platform] || room.platform) + " 的 Cookie 文件";
+                            errorElement.classList.remove("hidden");
+                            return;
+                        }
 
                         submitting = true;
                         const saveBtn = modalFooter.querySelector("button:last-child");
@@ -1043,7 +1125,9 @@ function openRoomSettingForm(roomKey, room) {
                                     openSubtitle: document.getElementById("openSubtitle").checked,
                                     isLoop: document.getElementById("isLoop").checked,
                                     recordQuality: document.getElementById("recordQuality").value,
-                                    cookie: clearedFields.cookieValue ? "" : (cookieValueInput.length > 0 ? cookieValueInput : null),
+                                    cookie: guestOnly
+                                        ? "guest"
+                                        : (clearedFields.cookieValue ? "" : (cookieValueInput.length > 0 ? cookieValueInput : null)),
                                     xiZhiUrl: clearedFields.xiZhiUrl ? "" : (xiZhiUrlInput.length > 0 ? xiZhiUrlInput : null),
                                 }
                             }).then((msg) => {
@@ -1141,6 +1225,13 @@ function openRoomSettingForm(roomKey, room) {
                 if (chip) {
                     chip.textContent = targetId === "xiZhiUrl" ? "保存后关闭通知" : "保存后沿用全局";
                     chip.classList.remove("on");
+                    chip.classList.remove("guest");
+                }
+                // 清除 Cookie 同时也把「仅游客」取消勾选，避免保存时又发 guest
+                if (targetId === "cookieValue" && typeof syncCookieMode === "function") {
+                    const guestBox = document.getElementById("cookieGuest");
+                    if (guestBox) guestBox.checked = false;
+                    syncCookieMode();
                 }
             });
         });
@@ -1168,6 +1259,123 @@ function openRoomSettingForm(roomKey, room) {
         }
         bindChip("xiZhiUrl", "xiZhiChip", hasXiZhi);
         bindChip("cookieValue", "cookieChip", hasCookie);
+
+        // Cookie 文件选择 + 「仅游客」开关：选文件只填 file: 引用，Cookie 正文仍留后端
+        const cookieSelect = document.getElementById("cookieFileSelect");
+        const cookieTextarea = document.getElementById("cookieValue");
+        const cookieGuest = document.getElementById("cookieGuest");
+        const initialGuest = !!setting.guestOnly;
+        const initialCookie = String(setting.cookie || "");
+
+        function syncCookieMode() {
+            const guest = !!(cookieGuest && cookieGuest.checked);
+            if (cookieTextarea) {
+                cookieTextarea.disabled = guest;
+                cookieTextarea.classList.toggle("is-disabled", guest);
+            }
+            if (cookieSelect) cookieSelect.disabled = guest;
+            if (guest) clearedFields.cookieValue = false;
+            const chip = document.getElementById("cookieChip");
+            if (!chip) return;
+            chip.classList.toggle("guest", guest);
+            if (guest) {
+                chip.textContent = "仅游客";
+                chip.classList.remove("on");
+                return;
+            }
+            const hasValue = !!(cookieTextarea && cookieTextarea.value.trim());
+            chip.textContent = hasValue ? "已配置" : (initialCookie ? "保存后沿用全局" : "未配置");
+            chip.classList.toggle("on", hasValue);
+        }
+
+        if (cookieGuest) {
+            cookieGuest.addEventListener("change", function () {
+                // 从「仅游客」切回默认且没重新填值：保存时发空串，把文件里的 guest 清掉
+                if (!this.checked && initialGuest && cookieTextarea && !cookieTextarea.value.trim()) {
+                    clearedFields.cookieValue = true;
+                }
+                syncCookieMode();
+            });
+        }
+
+        if (cookieSelect) {
+            cookieSelect.addEventListener("change", function () {
+                if (!this.value) return;
+                if (cookieTextarea) {
+                    cookieTextarea.value = this.value;
+                    clearedFields.cookieValue = false;
+                }
+                syncCookieMode();
+            });
+        }
+
+        const cookieReloadBtn = document.getElementById("cookieFileReload");
+        if (cookieReloadBtn) {
+            cookieReloadBtn.addEventListener("click", function () {
+                loadCookieFileOptions(room.platform, cookieSelect,
+                    (cookieTextarea && cookieTextarea.value) || initialCookie, cookieTextarea);
+            });
+        }
+
+        syncCookieMode();
+        loadCookieFileOptions(room.platform, cookieSelect, initialCookie, cookieTextarea);
+}
+
+/**
+ * 选中的 Cookie 文件是否属于别的平台（把 file:cookie/Bili.cookie 填到了抖音房间）。
+ * 平台枚举名与 Cookie 文件前缀一致（DouYin / Bili / KuaiShou）。
+ */
+function cookieFilePlatformMismatch(value, platform) {
+    const text = String(value || "").trim();
+    if (!platform || text.indexOf("file:") !== 0) return false;
+    const name = text.substring(5).replace(/\\/g, "/").split("/").pop() || "";
+    return ["DouYin", "Bili", "KuaiShou"].some(function (p) {
+        return p.toLowerCase() !== String(platform).toLowerCase() && name.indexOf(p) === 0;
+    });
+}
+
+/**
+ * 拉取某平台已保存的 Cookie 文件，填充下拉。
+ * 接口只给文件名/昵称/账号标识/是否最新，Cookie 正文始终留在后端。
+ * 列表按平台过滤；换平台后如果原来选的引用不在新列表里，顺手清掉输入框里的旧值。
+ *
+ * @param valueInput 与该下拉联动的 Cookie 输入框（可空）
+ */
+function loadCookieFileOptions(platform, select, currentValue, valueInput) {
+    if (!select) return Promise.resolve();
+    const keep = String(currentValue || "");
+    select.innerHTML = `<option value="">正在读取 cookie 目录…</option>`;
+    return getRequest("action/cookieFiles", {platform: platform}, 15000, "normal").then(function (msg) {
+        if (!msg || msg.code !== 0) {
+            throw new Error((msg && msg.message) || "接口返回异常");
+        }
+        const data = msg.data || {};
+        const files = Array.isArray(data.files) ? data.files : [];
+        let html = `<option value="">不引用文件，使用默认 Cookie</option>`;
+        files.forEach(function (f) {
+            const who = [f.nickname, f.account ? "账号 " + f.account : ""].filter(Boolean).join(" · ");
+            const label = (f.latest ? "最新 · " : "") + f.name
+                + (who ? "（" + who + "）" : "")
+                + (f.login ? "" : "（无登录态）");
+            html += `<option value="file:${escapeHtml(f.file)}">${escapeHtml(label)}</option>`;
+        });
+        if (!files.length) {
+            html += `<option value="" disabled>该平台还没有保存过 Cookie，可先登录一次</option>`;
+        }
+        select.innerHTML = html;
+        if (keep.indexOf("file:") === 0) {
+            const exists = files.some(function (f) { return "file:" + f.file === keep; });
+            select.value = exists ? keep : "";
+            // 换平台后旧引用不在列表里：把输入框里的旧文件引用一起清掉，避免带着别的平台 Cookie 提交
+            if (!exists && valueInput && valueInput.value.trim() === keep) {
+                valueInput.value = "";
+            }
+        }
+        return files;
+    }).catch(function (e) {
+        select.innerHTML = `<option value="">读取失败：${escapeHtml(e && e.message ? e.message : String(e))}</option>`;
+        return [];
+    });
 }
 
 /** 监听设置弹窗样式（setx- 前缀，互不影响） */
@@ -1186,6 +1394,15 @@ const SETTING_MODAL_STYLE = `
   .setx-inline .setx-input { max-width: 9rem; }
   .setx-unit { font-size: .8rem; color: #6b7280; }
   .setx-textarea { resize: vertical; min-height: 5.5rem; font-family: ui-monospace, Consolas, monospace; }
+  .setx-textarea.is-disabled { background: #f9fafb; color: #9ca3af; cursor: not-allowed; }
+  .setx-cookie-line { display: flex; align-items: center; gap: .4rem; margin-bottom: .45rem; }
+  .setx-cookie-line .setx-input { flex: 1 1 auto; min-width: 0; }
+  .setx-guest { display: flex; align-items: flex-start; gap: .45rem; margin-bottom: .5rem;
+    padding: .45rem .55rem; border: 1px dashed #e5e7eb; border-radius: .5rem; background: #fff; cursor: pointer; }
+  .setx-guest input { margin-top: .18rem; }
+  .setx-guest b { display: block; font-size: .78rem; font-weight: 600; color: #374151; }
+  .setx-guest em { display: block; margin-top: .1rem; font-style: normal; font-size: .7rem; color: #9ca3af; }
+  .setx-chip.guest { background: #fef3c7; color: #b45309; border-color: #fde68a; }
   .setx-help { margin-top: .45rem; font-size: .74rem; line-height: 1.5; color: #9ca3af; }
   .setx-help code { background: #f3f4f6; border-radius: .25rem; padding: .05rem .25rem; color: #6b7280; }
   .setx-roomid-help { margin-top: .5rem; font-size: .74rem; color: #6b7280; }
