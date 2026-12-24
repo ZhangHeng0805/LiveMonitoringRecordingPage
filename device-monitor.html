@@ -423,6 +423,10 @@
                 <div class="v" id="jvmVersion">—</div>
                 <div class="k">运行目录</div>
                 <div class="v" id="jvmDir">—</div>
+                <div class="k">浏览器缓存目录</div>
+                <div class="v" id="jvmPlaywrightBrowsersPath">—</div>
+                <div class="k">跳过浏览器下载</div>
+                <div class="v" id="jvmPlaywrightSkipDownload">—</div>
             </div>
             <pre class="args" id="jvmArgs">—</pre>
         </div>
@@ -790,6 +794,8 @@
             $('#jvmVm').textContent = (jvm.vmName || '—') + ' / ' + (jvm.vmVendor || '—');
             $('#jvmVersion').textContent = (jvm.vmVersion || '—') + '（规范 ' + (jvm.specVersion || '—') + '）';
             $('#jvmDir').textContent = jvm.userDir || '—';
+            $('#jvmPlaywrightBrowsersPath').textContent = jvm.playwrightBrowsersPath || '默认（ms-playwright）';
+            $('#jvmPlaywrightSkipDownload').textContent = jvm.playwrightSkipBrowserDownload === '1' ? '是' : '否';
             const args = Array.isArray(jvm.args) && jvm.args.length ? jvm.args.join('\n') : '（无启动参数）';
             $('#jvmArgs').textContent = args;
         }
